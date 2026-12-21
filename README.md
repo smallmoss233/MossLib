@@ -1,9 +1,4 @@
 # mosslib
 
-## Setup
-
-For setup instructions, please see the [Fabric Documentation page](https://docs.fabricmc.net/develop/getting-started/creating-a-project#setting-up) related to the IDE that you are using.
-
-## License
-
-This template is available under the CC0 license. Feel free to learn from it and incorporate it in your own projects.
+## 介绍
+这是我的模组所使用的前置API，目前有GR（幽灵行者）和DMN（DOCTOR M-NEXT）使用到它
