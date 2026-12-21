@@ -1,0 +1,38 @@
+{
+	"schemaVersion": 1,
+	"id": "mosslib",
+	"version": "${version}",
+	"name": "mosslib",
+	"description": "Small Moss的模组开发API",
+	"authors": [
+		"Small Moss"
+	],
+	"contact": {
+		"homepage": "https://fabricmc.net/",
+		"sources": "https://github.com/FabricMC/fabric-example-mod"
+	},
+	"license": "MIT",
+	"icon": "assets/mosslib/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"mosslib.MossLib"
+		],
+		"client": [
+          "mosslib.MosslibClient"
+		]
+	},
+	"mixins": [
+		"mosslib.mixins.json",
+		{
+			"config": "mosslib.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
