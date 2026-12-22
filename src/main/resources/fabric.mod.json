@@ -8,8 +8,8 @@
 		"Small Moss"
 	],
 	"contact": {
-		"homepage": "https://fabricmc.net/",
-		"sources": "https://github.com/FabricMC/fabric-example-mod"
+		"homepage": "https://github.com/smallmoss233",
+		"sources": "https://github.com/smallmoss233/MossLib"
 	},
 	"license": "MIT",
 	"icon": "assets/mosslib/icon.png",
