@@ -71,14 +71,13 @@ publishing {
             pom.withXml {
                 def dependenciesNode = asNode().dependencies.dependency
                 dependenciesNode.each { dep ->
-                    if (dep.groupId.text() == "net.fabricmc" && dep.artifactId.text() == "fabric-loader") {
+                    if (dep.groupId.text().startsWith("net.fabricmc") && dep.artifactId.text() == "fabric-loader") {
                         dep.parent().remove(dep)
                     }
                 }
             }
         }
     }
-
 
     // See https://docs.gradle.org/current/userguide/publishing_maven.html for information on how to set up publishing.
     repositories {
@@ -87,4 +86,8 @@ publishing {
             url = uri("${rootDir}/build/maven")
         }
     }
+}
+
+tasks.withType(GenerateModuleMetadata).configureEach {
+    enabled = false
 }
