@@ -66,7 +66,7 @@ public final class BedrockPose {
             BedrockAnimationModel.BoneTracks tracks = anim.bones().get(bone.name());
             if (tracks != null) {
                 Vector3f kf = BedrockRenderMath.sample(tracks.rotation(), time);
-                if (kf != null) rotation = kf;
+                if (kf != null) rotation = new Vector3f(bone.rotation()).add(kf);
                 kf = BedrockRenderMath.sample(tracks.position(), time);
                 if (kf != null) position = kf;
                 kf = BedrockRenderMath.sample(tracks.scale(), time);
