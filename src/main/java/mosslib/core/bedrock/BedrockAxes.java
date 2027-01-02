@@ -44,16 +44,18 @@ public record BedrockAxes(boolean mirrorGeometry, boolean mirrorAnimation) {
     // =========================================================
 
     /**
-     * 就地转换骨骼的 pivot 与 rotation：pivot 做 X 镜像，rotation 取
-     * X 镜像的共轭 {@code (x, -y, -z)}。
+     * 就地转换骨骼的 pivot 与 rotation：pivot 做 X 镜像，rotation 取导出反变换
+     * {@code (-x, -y, z)}——与 cube（{@link #applyCube}）和动画旋转通道
+     * （{@link #applyAnimationRotation}）是<b>同一条约定</b>。
      *
-     * <p>单轴时 {@code M·Rx·M = Rx}、{@code M·Ry·M = Ry(-θ)}、
-     * {@code M·Rz·M = Rz(-θ)}，且共轭对乘积分配，故对任意定序都成立。
+     * <p>基岩把骨骼静态旋转与动画旋转相加后用同一个矩阵旋转，所以三处必须同约定。
+     * 曾经这里写成 {@code (x, -y, -z)}（按"X 镜像共轭"推的）：绕 X / Z 的骨骼
+     * 整组反号，绕 Y 的碰巧两套都是 -y 而看不出来——只有杠杆、斜装箭头这类控件暴露。
      */
     public void applyBone(Vector3f pivot, Vector3f rotation) {
         if (!mirrorGeometry) return;
         pivot.set(-pivot.x(), pivot.y(), pivot.z());
-        rotation.set(rotation.x(), -rotation.y(), -rotation.z());
+        rotation.set(-rotation.x(), -rotation.y(), rotation.z());
     }
 
     // =========================================================
