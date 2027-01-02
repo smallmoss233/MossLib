@@ -11,16 +11,16 @@ import java.util.*;
 /**
  * Blockbench / 基岩版几何与动画 JSON 的解析器。
  *
- * <p><b>设计原则（与旧版的关键差别）</b>
+ * <p>设计原则：
  * <ol>
  * <li><b>顺序无关</b>：骨骼父子关系在全部骨骼读完后统一解析，父骨骼定义在子骨骼
  * 之后同样正确。</li>
  * <li><b>不静默降级</b>：任何被丢弃的输入都记入 {@link Diagnostics}，而不是悄悄返回
- * null 让模型凭空少一块。</li>
+ * {@code null} 让模型凭空少一块。</li>
  * <li><b>类型容错</b>：Blockbench 对同一字段存在多种合法写法（如 {@code loop}
  * 既可能是布尔也可能是字符串、{@code uv} 既可能是面表也可能被省略）。
  * 解析器接受全部合法写法，而不是只认其中一种。</li>
- * <li><b>不抛异常</b>：资源包内容属于外部输入，格式错误只会被记录，绝不会让渲染线程
+ * <li><b>不抛异常</b>：资源包内容属于外部输入，格式错误只会被记录，绝不让渲染线程
  * 抛出异常。所有 JSON 取值都过容错封装（见文末），非法值一律回退默认值。</li>
  * </ol>
  *
@@ -44,40 +44,20 @@ public final class BedrockParser {
     // 诊断
     // =========================================================
 
-    /**
-     * 解析过程中的问题记录。
-     *
-     * <p>存在的意义：旧版解析器在遇到不认识或畸形的输入时直接 {@code return null}，
-     * 表现是"模型少了一块"却没有任何线索。现在这些问题会被计数并可按需打印。
-     */
+    /** 解析过程中的问题记录：被丢弃或降级的输入在此计数，可按需打印。 */
     public static final class Diagnostics {
-
         private int invalidBones;
         private int invalidCubes;
         private int droppedFaces;
         private int invalidKeyframes;
-
-        /** 被剪断的父链接数。注意含环检测的<b>误报</b>——"不可达"≠"在环上"，见 {@code breakCycles}。 */
+        /** 被剪断的父链接数。含环检测的<b>误报</b>——"不可达"≠"在环上"，见 {@code breakCycles}。 */
         private int cyclesBroken;
-
         /** 引用了不存在父骨骼的骨骼数（已按根处理，不算错误）。 */
         private int orphanBones;
-
-        /**
-         * 任一轴尺寸为 0 的 cube 数。单轴为 0 的平面片是<b>受支持</b>的（不是错误），
-         * 本计数不区分它与全零 cube——摘要里出现不一定是问题。
-         */
+        /** 任一轴尺寸为 0 的 cube 数。单轴为 0 的平面片是<b>受支持</b>的（不是错误），本计数不区分它与全零 cube。 */
         private int degenerateCubes;
-
-        /**
-         * UV 小于一个 texel 的面数（亚像素面）。
-         *
-         * <p>这类面<b>不是错误</b> —— 本解析器支持它们。但当纹理分辨率过低时，
-         * 一个 texel 比整个面还大，细节无法表达，画面会呈现为色块。
-         * 计数出来是为了让作者知道：想看到细节就得提高纹理分辨率。
-         */
+        /** UV 小于一个 texel 的面数（亚像素面）。不是错误；数量大时说明纹理分辨率不足以表达细节。 */
         private int subTexelFaces;
-
         private final Set<String> notes = new LinkedHashSet<>();
 
         public int invalidBones() { return invalidBones; }
@@ -92,8 +72,9 @@ public final class BedrockParser {
 
         /** 是否没有丢弃任何输入。{@code subTexelFaces} 不参与判定——亚像素面不是错误。 */
         public boolean isClean() {
-            return invalidBones == 0 && invalidCubes == 0 && droppedFaces == 0 && invalidKeyframes == 0
-                    && cyclesBroken == 0 && orphanBones == 0 && degenerateCubes == 0;
+            return invalidBones == 0 && invalidCubes == 0 && droppedFaces == 0
+                    && invalidKeyframes == 0 && cyclesBroken == 0 && orphanBones == 0
+                    && degenerateCubes == 0;
         }
 
         /** 人类可读的一行摘要，用于日志。 */
@@ -118,7 +99,7 @@ public final class BedrockParser {
             sb.append(label).append('=').append(n);
         }
 
-        /** 追加一条诊断文本；相同文本自动去重（Set 语义），重复出现只保留一条。 */
+        /** 追加一条诊断文本；相同文本自动去重（Set 语义）。 */
         void note(String text) {
             notes.add(text);
         }
@@ -143,7 +124,6 @@ public final class BedrockParser {
      */
     public static BedrockGeometryModel parseGeometry(JsonObject root, BedrockAxes axes, Diagnostics diag) {
         if (root == null) return null;
-
         BedrockAxes ax = axes == null ? BedrockAxes.DEFAULT : axes;
         Diagnostics d = diag == null ? new Diagnostics() : diag;
 
@@ -157,7 +137,7 @@ public final class BedrockParser {
             d.note("geometry[0] is not an object");
             return null;
         }
-        // 多几何体文件只取第一个；记一条，别让作者以为全解析了
+        // 多几何体文件只取 geometry[0]，记入诊断
         if (geos.size() > 1) {
             d.note("file contains " + geos.size() + " geometries, only geometry[0] is parsed");
         }
@@ -249,7 +229,6 @@ public final class BedrockParser {
                 if (c != null) cubes.add(c);
             }
         }
-
         return new BedrockGeometryModel.Bone(
                 name, parent, pivot, rotation, cubes, new ArrayList<>());
     }
@@ -257,11 +236,12 @@ public final class BedrockParser {
     /**
      * 打断骨骼父子关系中的环，保证渲染递归必然终止。
      *
-     * <p>实现：从根骨骼出发做可达性标记，<b>不可达</b>的骨骼一律断开父链接
-     * 并提升为根。注意"不可达"≠"在环上"——挂在环下游的无辜骨骼同样不可达，
-     * 也会被剪：诊断会把它们误记为 {@code cycle detected}，且其父变换链丢失
-     * （之后按根的恒等链计算变换）。渲染终止性不受影响。
-     * 误报的根治（沿 parent 链走一圈判真环）待做。
+     * <p>实现：从根骨骼出发做可达性标记，<b>不可达</b>的骨骼一律断开父链接并提升为根，
+     * 其整棵子树随之标记为可达。
+     *
+     * <p>已知限制："不可达"≠"在环上"——挂在环下游的无辜骨骼同样不可达，也会被剪：
+     * 诊断会将其误记为 {@code cycle detected}，且其父变换链丢失（之后按根的恒等链
+     * 计算变换）。渲染终止性不受影响。真环判定（沿 parent 链走一圈）未实现。
      */
     private static void breakCycles(Map<String, BedrockGeometryModel.Bone> map, List<BedrockGeometryModel.Bone> roots, Diagnostics d) {
         Set<BedrockGeometryModel.Bone> reachable = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -315,7 +295,7 @@ public final class BedrockParser {
         Vector3f size = readVec3(sArr);
 
         // ---- inflate：向外扩张，用于封住相邻面之间的接缝 ----
-        // 顺序很关键：先 inflate（在未镜像的原始坐标里对称扩张），再镜像。
+        // 顺序约束：先 inflate（在未镜像的原始坐标里对称扩张），再镜像。
         // 反过来的话膨胀会把模型整体推偏。
         float inflate = readFloat(c, "inflate", 0f);
         if (inflate != 0f) {
@@ -325,7 +305,6 @@ public final class BedrockParser {
 
         Vector3f pivot = c.has("pivot") && !c.get("pivot").isJsonNull() ? readVec3(c.get("pivot")) : null;
         Vector3f rotation = readVec3(c.get("rotation"));
-
         // 取值不做校验（约定为 0/90/180/270），原样传递给渲染侧
         int uvRotation = Math.round(readFloat(c, "uv_rotation", 0f));
         boolean mirror = readBoolean(c, "mirror", false);
@@ -348,11 +327,9 @@ public final class BedrockParser {
                 if (uv != null) faceUvs.put(face, uv);
             }
         } else {
-            // uv 字段缺失，或是 box-uv 数组格式（[u, v]）——本解析器不支持 box-uv 的
-            // 十字展开映射，asObject 对两种输入都返回 null，统一落到这里。
-            // 旧版在这里直接丢弃整个 cube，表现为"模型凭空少一块"；现在退化为按
-            // 几何尺寸生成默认逐面 UV：几何可见、可诊断，但贴图必然不是作者想要的
-            // 效果。资产规范要求逐面 UV；走到这个分支 = 资产需要修。
+            // uv 字段缺失，或为 box-uv 数组格式（[u, v]）：不支持 box-uv 的十字展开映射，
+            // asObject 对两种输入都返回 null，统一落到这里——退化为按几何尺寸生成默认逐面 UV，
+            // 几何可见但贴图不是作者设定的效果，记入诊断。
             d.note("cube in bone '" + boneName + "' has no per-face uv; generated default face uv from geometry size");
             for (String face : FACES) {
                 float[] def = defaultFaceSize(face, size);
@@ -369,20 +346,14 @@ public final class BedrockParser {
     /**
      * 解析单个面。
      *
-     * <p>关键：{@code uv_size} 某维为 0 时用<b>几何尺寸</b>兜底，而不是丢弃面。
+     * <p>{@code uv_size} 某维为 0 时用<b>几何尺寸</b>兜底，而不是丢弃面。
      * Blockbench 对"某一轴 size = 0"的 cube 会把垂直于该轴的面写 0 尺寸，
      * 但这些面在几何上仍然有面积（例如 Y=0 薄片的 UP/DOWN 面）。
      *
-     * <p><b>与基岩原版的行为差异（有意为之）</b>：基岩原版在算 UV 图时会把 cube
-     * 尺寸<b>向下取整</b>，因此任何小于 1 单位的尺寸都会得到 0 像素宽的 UV 图
-     * 并表现为贴图错乱 —— 这是官方已知缺陷，见 bedrock-wiki 的
-     * "Texture Glitch" 条目，官方给的建议是改模型（加 Inflate，或 size+1 再
-     * inflate -1）。
-     *
-     * <p>本解析器<b>不做这个取整</b>：即使 cube 只有 0.3 单位厚，也按作者写下的
-     * {@code uv_size} 精确取样。这样亚像素薄块也能正常渲染，代价是当纹理分辨率
-     * 过低（一个 texel 都比该面还大）时无法表达细节 —— 那种情况由
-     * {@link Diagnostics} 记录，而不是静默出错。
+     * <p>与基岩原版的行为差异（有意为之）：原版计算 UV 时把 cube 尺寸<b>向下取整</b>，
+     * 小于 1 单位的尺寸会得到 0 像素宽的 UV。本解析器<b>不做取整</b>：按作者写下的
+     * {@code uv_size} 精确取样，亚像素薄块可正常渲染；纹理分辨率不足时由
+     * {@link Diagnostics#subTexelFaces} 计数。
      */
     private static BedrockGeometryModel.FaceUv parseFace(JsonObject f, Vector3f size, String face, int uvRotation, Diagnostics d) {
         if (f == null) return null;
@@ -393,7 +364,6 @@ public final class BedrockParser {
         }
         float u = readFloat(uv, 0, 0f);
         float v = readFloat(uv, 1, 0f);
-
         float[] def = defaultFaceSize(face, size);
         float w, h;
         boolean flipU = false, flipV = false;
@@ -405,14 +375,20 @@ public final class BedrockParser {
             // 负 uv_size 在基岩里表示"从原点往负方向铺"，等价于翻转 + 正尺寸。
             flipU = rawW < 0f;
             flipV = rawH < 0f;
-            if (flipU) { u += rawW; rawW = -rawW; }
-            if (flipV) { v += rawH; rawH = -rawH; }
+            if (flipU) {
+                u += rawW;
+                rawW = -rawW;
+            }
+            if (flipV) {
+                v += rawH;
+                rawH = -rawH;
+            }
             if ("up".equals(face) || "down".equals(face)) {
                 // up/down 面的显式 uv_size 额外翻转一次（非零才翻）。
                 // 已知不一致：省略 uv_size / 写 0 的面走默认尺寸分支，不经过这里——
-                // 同一有效尺寸，两条路径 UV 朝向不同；负 uv_size 折出的 flipU/flipV
-                // 也会被这里再取反一次。实测通过前保持现状；要动它，先用"无 uv 薄片"
-                // 和"显式 uv_size 薄片"各验一遍顶面朝向。
+                // 同一有效尺寸两条路径 UV 朝向不同；负 uv_size 折出的 flipU/flipV
+                // 在此被再取反一次。未实测，修改前先用"无 uv 薄片"和"显式 uv_size 薄片"
+                // 各验一遍顶面朝向。
                 flipU = !flipU && rawW != 0f;
                 flipV = !flipV && rawH != 0f;
             }
@@ -422,21 +398,15 @@ public final class BedrockParser {
             w = def[0];
             h = def[1];
         }
-
         if (w <= 0f || h <= 0f) {
             d.droppedFaces++;
             return null;
         }
-
-        // 亚像素面：记录，让作者知道该提高纹理分辨率
+        // 亚像素面：记录，提示该提高纹理分辨率
         if (w < 1f || h < 1f) {
             d.subTexelFaces++;
         }
-
-        // UV 坐标不做任何取整/吸附，原样保留作者写下的值。
-        // 曾经试过把 UV 原点四舍五入到 texel 网格以减少渗出，但那会改变渲染结果
-        // （例如 uv=(0.5,0) → (1,0)），在没有实机验证的情况下属于多余的变量。
-        // 渗出问题若日后确实需要处理，必须先在游戏里确认它真的是问题。
+        // UV 坐标不做取整/吸附，原样保留作者写下的值。
         return new BedrockGeometryModel.FaceUv(u, v, w, h, flipU, flipV, uvRotation);
     }
 
@@ -472,10 +442,11 @@ public final class BedrockParser {
      * @return 动画名 → 动画。单个动画 / 骨骼轨道解析失败只影响对应条目，不中断整个文件
      */
     public static Map<String, BedrockAnimationModel.Animation> parseAnimations(
-            JsonObject root, BedrockAxes axes, Diagnostics diag) {
+            JsonObject root,
+            BedrockAxes axes,
+            Diagnostics diag) {
         Map<String, BedrockAnimationModel.Animation> out = new LinkedHashMap<>();
         if (root == null) return out;
-
         BedrockAxes ax = axes == null ? BedrockAxes.DEFAULT : axes;
         Diagnostics d = diag == null ? new Diagnostics() : diag;
 
@@ -491,7 +462,6 @@ public final class BedrockParser {
                 d.note("animation '" + e.getKey() + "' is not an object, skipped");
                 continue;
             }
-
             float length = readFloat(a, "animation_length", 1f);
             if (!(length > 0f) || Float.isInfinite(length)) {
                 d.note("animation '" + e.getKey() + "' has non-positive length, using 1s");
@@ -517,18 +487,17 @@ public final class BedrockParser {
                     tracks.put(be.getKey(), new BedrockAnimationModel.BoneTracks(rot, pos, scl));
                 }
             }
-
             out.put(e.getKey(), new BedrockAnimationModel.Animation(length, loop, tracks));
         }
         return out;
     }
 
     /**
-     * 读取循环模式，接受 Blockbench 导出的全部合法写法。
-     *
-     * <p>历史缺陷：旧版写作 {@code "true".equals(el.getAsString())}，
-     * 当 {@code loop} 是布尔 {@code true} 时 {@code getAsString()} 会抛
-     * {@code UnsupportedOperationException}。而布尔写法是 Blockbench 的正常输出。
+     * 读取循环模式，接受 Blockbench 导出的全部合法写法：布尔、字符串
+     * （true / false / hold_on_last_frame）、数字（非 0 为循环）。
+     * {@code hold_on_last_frame} 的语义是"播完停在最后一帧"，由
+     * {@code Animation.loop = false} 加时长 clamp 实现
+     * （见 {@code BedrockRenderPipeline.sample}），按不循环处理。
      */
     private static boolean readLoopMode(JsonObject a, String animName, Diagnostics d) {
         JsonElement el = a.get("loop");
@@ -540,8 +509,6 @@ public final class BedrockParser {
                 String s = prim.getAsString().trim();
                 if (s.equalsIgnoreCase("true")) return true;
                 if (s.equalsIgnoreCase("false") || s.isEmpty()) return false;
-                // "hold_on_last_frame" 的语义是"播完停在最后一帧"，由 Animation.loop=false
-                // 加时长 clamp 实现（见 BedrockRenderPipeline.sample），不是无限循环。
                 return false;
             }
             if (prim.isNumber()) return prim.getAsInt() != 0;
@@ -551,15 +518,14 @@ public final class BedrockParser {
     }
 
     /**
-     * 对一组关键帧做轴向转换。
-     *
-     * <p>分量语义由 {@link BedrockAxes} 统一定义，这里只负责搬运，
-     * 不再自己决定该取反哪个轴 —— 那正是旧版各处的分歧来源。
+     * 对一组关键帧做轴向转换。分量语义由 {@link BedrockAxes} 统一定义，这里只负责搬运。
      *
      * @param isRotation true = 旋转通道，false = 位移通道
      */
     private static List<BedrockAnimationModel.Keyframe> mirrorKeys(
-            List<BedrockAnimationModel.Keyframe> keys, BedrockAxes ax, boolean isRotation) {
+            List<BedrockAnimationModel.Keyframe> keys,
+            BedrockAxes ax,
+            boolean isRotation) {
         if (keys == null || keys.isEmpty() || !ax.mirrorsAnimation()) return keys;
         List<BedrockAnimationModel.Keyframe> out = new ArrayList<>(keys.size());
         for (BedrockAnimationModel.Keyframe k : keys) {
@@ -576,7 +542,6 @@ public final class BedrockParser {
         List<BedrockAnimationModel.Keyframe> list = new ArrayList<>();
         JsonObject obj = asObject(e);
         if (obj == null) return list;
-
         for (Map.Entry<String, JsonElement> entry : obj.entrySet()) {
             float time;
             try {
@@ -586,16 +551,14 @@ public final class BedrockParser {
                 d.invalidKeyframes++;
                 continue;
             }
-
             JsonElement v = entry.getValue();
             // 关键帧可以写成裸数组，也可以写成带 pre/post 的对象。
-            // 采样是线性插值，post 是"经过该时间点之后"的值，取 post 与旧行为一致。
-            // 只写 pre 不写 post 的对象取不到数组，会被记为无效关键帧。
+            // 采样是线性插值，post 是"经过该时间点之后"的值，取 post。
+            // 只写 pre 不写 post 的对象取不到数组，记为无效关键帧。
             JsonObject vObj = asObject(v);
             if (vObj != null && vObj.has("post")) {
                 v = vObj.get("post");
             }
-
             JsonArray a = asArray(v);
             if (a == null || a.size() < 3) {
                 d.note("bone '" + boneName + "' " + channel + " keyframe at " + entry.getKey() + " is not a 3-element array");
@@ -603,9 +566,10 @@ public final class BedrockParser {
                 continue;
             }
             list.add(new BedrockAnimationModel.Keyframe(time, new Vector3f(
-                    readFloat(a, 0, 0f), readFloat(a, 1, 0f), readFloat(a, 2, 0f))));
+                    readFloat(a, 0, 0f),
+                    readFloat(a, 1, 0f),
+                    readFloat(a, 2, 0f))));
         }
-
         // 稳定排序：时间相同的关键帧保持书写顺序，采样结果与文件一致
         list.sort(Comparator.comparingDouble(BedrockAnimationModel.Keyframe::time));
         return list;
